@@ -36,10 +36,10 @@ jobs:
           org.opencontainers.image.vendor=https://github.com/${{ github.repository }}
           org.opencontainers.image.version=${{ github.sha }}
         tags: |
-          type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
-          type=semver,pattern=v{{major}}.{{minor}}.{{patch}}
-          type=semver,pattern=v{{major}}.{{minor}}
-          type=semver,pattern=v{{major}}
+          type=raw,value=latest,priority=1000,enable=${{ github.ref == 'refs/heads/main' }}
+          type=semver,pattern=v{{major}}.{{minor}}.{{patch}},priority=950
+          type=semver,pattern=v{{major}}.{{minor}},priority=930
+          type=semver,pattern=v{{major}},priority=900
           type=sha
     - id: build
       uses: docker/build-push-action@v6
