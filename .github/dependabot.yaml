@@ -1,0 +1,11 @@
+version: 2
+updates:
+- package-ecosystem: bun
+  schedule:
+    interval: daily
+- package-ecosystem: docker
+  schedule:
+    interval: weekly
+- package-ecosystem: github-actions
+  schedule:
+    interval: weekly
