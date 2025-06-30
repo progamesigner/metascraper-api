@@ -1,5 +1,15 @@
 # metascraper-api
 
+A simple API server for [metascraper](https://github.com/microlinkhq/metascraper).
+
+## Docker
+
+```bash
+docker pull ghcr.io/progamesigner/metascraper-api:latest
+```
+
+## Development
+
 To install dependencies:
 
 ```bash
@@ -9,7 +19,5 @@ bun install
 To run:
 
 ```bash
-bun run index.ts
+bun start
 ```
-
-This project was created using `bun init` in bun v1.2.17. [Bun](https://bun.sh) is a fast all-in-one JavaScript runtime.
