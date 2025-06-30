@@ -39,6 +39,6 @@
     "typescript": "^5.8.3"
   },
   "overrides": {
-    "re2": "*"
+    "re2": "npm:npm-empty-package@^1.0.0"
   }
 }
