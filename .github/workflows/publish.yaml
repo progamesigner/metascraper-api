@@ -1,30 +1,45 @@
-name: Publish
+name: CI
 
 on:
+  pull_request:
   push:
     branches:
     - main
     tags:
-    - v*
-  workflow_dispatch:
+    - 'v*'
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && 'publish' || github.run_id }}
+  queue: max
+
 jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+    - run: python3 .github/test_image_tags.py
+    - if: github.ref_type == 'tag' && !github.event.deleted
+      run: python3 .github/image_tags.py
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+    - run: bun install --frozen-lockfile
+    - run: bun run biome check index.ts
+    - run: bun build --compile --outfile /tmp/metascraper index.ts
+
   publish:
+    needs: checks
+    if: github.event_name == 'push' && !github.event.deleted
+    runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        platform:
-        - linux/amd64
-        - linux/arm64
     steps:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+    - name: Verify the pushed ref and select image tags
+      id: version
+      run: python3 .github/image_tags.py >> "$GITHUB_OUTPUT"
     - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
     - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
     - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
@@ -32,34 +47,20 @@ jobs:
         registry: ghcr.io
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
-    - uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
+    - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
       with:
-        images: ghcr.io/${{ github.repository }}
+        context: .
+        platforms: linux/amd64,linux/arm64
+        push: true
+        tags: ${{ steps.version.outputs.tags }}
         labels: |
-          org.opencontainers.image.authors=Yang Sheng Han
-          org.opencontainers.image.documentation=https://github.com/${{ github.repository }}
-          org.opencontainers.image.title=metascraper-api
-          org.opencontainers.image.vendor=https://github.com/${{ github.repository }}
-          org.opencontainers.image.version=${{ github.sha }}
-        tags: |
-          type=raw,value=latest,priority=1000,enable=${{ github.ref == 'refs/heads/main' }}
-          type=semver,pattern=v{{major}}.{{minor}}.{{patch}},priority=950
-          type=semver,pattern=v{{major}}.{{minor}},priority=930
-          type=semver,pattern=v{{major}},priority=900
-          type=sha
-    - id: build
-      uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
-      with:
-        labels: ${{ env.DOCKER_METADATA_OUTPUT_LABELS }}
-        outputs: type=image,name=ghcr.io/${{ github.repository }},name-canonical=true,push=true,push-by-digest=true
-        platforms: ${{ matrix.platform }}
-    - run: |
-        mkdir -p /tmp/image-digests
-        touch /tmp/image-digests/${IMAGE_DIGEST#sha256:}
-      env:
-        IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
-    - run: |
-        docker buildx imagetools create \
-          $(jq --compact-output --raw-output '.tags | map("--tag " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
-          $(printf 'ghcr.io/${{ github.repository }}@sha256:%s ' *)
-      working-directory: /tmp/image-digests
+          org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          org.opencontainers.image.revision=${{ github.sha }}
+          org.opencontainers.image.version=${{ github.ref_name }}
+
+  release:
+    needs: publish
+    if: github.event_name == 'push' && !github.event.deleted && github.ref_type == 'tag'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yaml
